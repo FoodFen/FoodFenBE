@@ -58,10 +58,14 @@ from src.infrastructure.di import (
     limit_auth_by_ip,
 )
 
-router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(limit_auth_by_ip)])
+router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/sign-up", response_model=AuthSessionResponse)
+@router.post(
+    "/sign-up",
+    dependencies=[Depends(limit_auth_by_ip)],
+    response_model=AuthSessionResponse,
+)
 async def sign_up(
     body: SignUpRequest,
     use_case: RegisterUseCaseDep,
@@ -80,7 +84,11 @@ async def sign_up(
     return AuthSessionResponse.from_dto(result.session)
 
 
-@router.post("/sign-in", response_model=AuthSessionResponse)
+@router.post(
+    "/sign-in",
+    dependencies=[Depends(limit_auth_by_ip)],
+    response_model=AuthSessionResponse,
+)
 async def sign_in(body: SignInRequest, use_case: LoginUseCaseDep) -> AuthSessionResponse:
     session = await use_case.execute(LoginInputDTO(email=body.email, password=body.password))
     return AuthSessionResponse.from_dto(session)
@@ -92,7 +100,11 @@ async def refresh(body: RefreshRequest, use_case: RefreshUseCaseDep) -> AuthSess
     return AuthSessionResponse.from_dto(session)
 
 
-@router.post("/social", response_model=AuthSessionResponse)
+@router.post(
+    "/social",
+    dependencies=[Depends(limit_auth_by_ip)],
+    response_model=AuthSessionResponse,
+)
 async def social_sign_in(
     body: SocialSignInRequest, use_case: SocialSignInUseCaseDep
 ) -> AuthSessionResponse:
@@ -114,7 +126,10 @@ async def sign_out(body: SignOutRequest, use_case: LogoutUseCaseDep) -> None:
 
 
 @router.post(
-    "/password-reset", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED
+    "/password-reset",
+    dependencies=[Depends(limit_auth_by_ip)],
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 async def password_reset(
     body: PasswordResetRequest,
@@ -136,7 +151,11 @@ async def me(current_user: CurrentUserDep, use_case: GetMeUseCaseDep) -> MeRespo
     return MeResponse.from_me(await use_case.execute(current_user))
 
 
-@router.get("/verify-email", response_model=MessageResponse)
+@router.get(
+    "/verify-email",
+    dependencies=[Depends(limit_auth_by_ip)],
+    response_model=MessageResponse,
+)
 async def verify_email(
     use_case: VerifyEmailUseCaseDep,
     token: str = Query(min_length=1),
@@ -146,7 +165,10 @@ async def verify_email(
 
 
 @router.post(
-    "/resend-verification", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED
+    "/resend-verification",
+    dependencies=[Depends(limit_auth_by_ip)],
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 async def resend_verification(
     body: ResendVerificationRequest,
@@ -164,7 +186,11 @@ async def resend_verification(
     )
 
 
-@router.post("/reset-password", response_model=MessageResponse)
+@router.post(
+    "/reset-password",
+    dependencies=[Depends(limit_auth_by_ip)],
+    response_model=MessageResponse,
+)
 async def reset_password(
     body: ResetPasswordRequest, use_case: ResetPasswordUseCaseDep
 ) -> MessageResponse:
@@ -174,7 +200,12 @@ async def reset_password(
     return MessageResponse(message="Password updated. You can now sign in.")
 
 
-@router.post("/token", response_model=SwaggerTokenResponse, include_in_schema=False)
+@router.post(
+    "/token",
+    dependencies=[Depends(limit_auth_by_ip)],
+    response_model=SwaggerTokenResponse,
+    include_in_schema=False,
+)
 async def sign_in_for_swagger(
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
     use_case: LoginUseCaseDep,

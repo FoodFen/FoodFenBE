@@ -284,6 +284,23 @@ async def test_auth_endpoints_are_rate_limited_per_ip(client, monkeypatch):
     assert resp.json()["message"] == "too many requests, try again later"
 
 
+async def test_session_checks_are_not_counted_against_the_auth_ip_limit(
+    client, signed_up, monkeypatch
+):
+    """/me and /refresh are routine client calls; only the costly/brute-forceable routes count."""
+    from src.infrastructure.di import security
+
+    monkeypatch.setattr(security._auth_ip_limiter, "limit", 2)
+    body = {"email": "nobody@example.com", "password": "wrong-pass-1"}
+    for _ in range(2):
+        await client.post("/auth/sign-in", json=body)
+    assert (await client.post("/auth/sign-in", json=body)).status_code == 429
+
+    assert (await client.get("/auth/me", headers=_auth(signed_up))).status_code == 200
+    resp = await client.post("/auth/refresh", json={"refreshToken": signed_up["refreshToken"]})
+    assert resp.status_code == 200
+
+
 async def test_rate_limit_ignores_client_supplied_forwarded_for(client, monkeypatch):
     """Only the last hop (appended by our own proxy) is trusted; a client can't dodge the limit
     by prepending fake X-Forwarded-For entries."""
