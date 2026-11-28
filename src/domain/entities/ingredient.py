@@ -20,6 +20,8 @@ class Ingredient:
     fat_g: float
     # Premium-only, mirroring FoodEntry.fiber_g: None means "not tracked", not zero.
     fiber_g: float | None = None
+    # The client's local id, echoed back so a retried push can be matched; None if sent without.
+    client_id: str | None = None
 
     def __post_init__(self) -> None:
         self.name = require_non_empty(self.name, "name")
@@ -45,6 +47,7 @@ class Ingredient:
         protein_g: float,
         fat_g: float,
         fiber_g: float | None = None,
+        client_id: str | None = None,
     ) -> Ingredient:
         return cls(
             id=uuid4(),
@@ -56,4 +59,5 @@ class Ingredient:
             protein_g=protein_g,
             fat_g=fat_g,
             fiber_g=fiber_g,
+            client_id=client_id,
         )

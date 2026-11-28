@@ -63,7 +63,9 @@ async def test_returns_the_seeded_log_with_camel_case_shape(client, signed_up):
         "source",
         "loggedAt",
         "loggedOn",
+        "clientId",
     }
+    assert log["clientId"] == "activity_1"
     assert log["userId"] == user_id
     assert log["activityType"] == "running"
     assert log["caloriesBurned"] == 320
@@ -84,6 +86,20 @@ async def test_post_creates_a_log(client, signed_up):
     resp = await client.post("/activity-logs", json=_CREATE_BODY, headers=headers)
     assert resp.status_code == 200
     assert resp.json()["activityType"] == "running"
+
+
+async def test_post_and_patch_echo_client_id(client, signed_up):
+    headers = {"Authorization": f"Bearer {signed_up['accessToken']}"}
+    created = (await client.post("/activity-logs", json=_CREATE_BODY, headers=headers)).json()
+    assert created["clientId"] == "activity_1"
+    patched = (
+        await client.patch(
+            f"/activity-logs/{created['id']}",
+            json={"activityType": "swimming", "caloriesBurned": 450, "loggedOn": "2026-01-15"},
+            headers=headers,
+        )
+    ).json()
+    assert patched["clientId"] == "activity_1"
 
 
 async def test_post_with_repeated_client_id_returns_the_same_log(client, signed_up):

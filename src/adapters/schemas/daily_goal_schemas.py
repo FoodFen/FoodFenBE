@@ -20,6 +20,7 @@ class DailyGoalResponse(CamelModel):
     target_fat_g: float
     target_water_ml: int
     effective_date: date
+    client_id: str
 
     @classmethod
     def from_dto(cls, dto: DailyGoalOutputDTO) -> DailyGoalResponse:
@@ -32,6 +33,7 @@ class DailyGoalResponse(CamelModel):
             target_fat_g=dto.target_fat_g,
             target_water_ml=dto.target_water_ml,
             effective_date=dto.effective_date,
+            client_id=dto.client_id,
         )
 
 

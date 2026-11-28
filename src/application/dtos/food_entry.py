@@ -20,6 +20,7 @@ class CreateIngredientInputDTO:
     protein_g: float
     fat_g: float
     fiber_g: float | None = None
+    client_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,7 @@ class IngredientOutputDTO:
     protein_g: float
     fat_g: float
     fiber_g: float | None
+    client_id: str | None
 
     @classmethod
     def from_entity(cls, ingredient: Ingredient) -> IngredientOutputDTO:
@@ -64,6 +66,7 @@ class IngredientOutputDTO:
             protein_g=ingredient.protein_g,
             fat_g=ingredient.fat_g,
             fiber_g=ingredient.fiber_g,
+            client_id=ingredient.client_id,
         )
 
 
@@ -83,6 +86,7 @@ class FoodEntryOutputDTO:
     ai_feedback: AiFeedback | None
     logged_at: datetime
     logged_on: date
+    client_id: str
     ingredients: list[IngredientOutputDTO]
 
     @classmethod
@@ -102,6 +106,7 @@ class FoodEntryOutputDTO:
             ai_feedback=entry.ai_feedback,
             logged_at=entry.logged_at,
             logged_on=entry.logged_on,
+            client_id=entry.client_id,
             ingredients=[IngredientOutputDTO.from_entity(i) for i in entry.ingredients],
         )
 

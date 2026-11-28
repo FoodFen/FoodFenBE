@@ -17,6 +17,7 @@ class WaterLogResponse(CamelModel):
     amount_ml: int
     logged_at: datetime
     logged_on: date
+    client_id: str
 
     @classmethod
     def from_dto(cls, dto: WaterLogOutputDTO) -> WaterLogResponse:
@@ -26,6 +27,7 @@ class WaterLogResponse(CamelModel):
             amount_ml=dto.amount_ml,
             logged_at=dto.logged_at,
             logged_on=dto.logged_on,
+            client_id=dto.client_id,
         )
 
 

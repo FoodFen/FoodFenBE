@@ -15,6 +15,7 @@ class WeightLogOutputDTO:
     user_id: int
     weight: float
     recorded_at: date
+    client_id: str
 
     @classmethod
     def from_entity(cls, log: WeightLog) -> WeightLogOutputDTO:
@@ -23,6 +24,7 @@ class WeightLogOutputDTO:
             user_id=log.user_id,
             weight=log.weight,
             recorded_at=log.recorded_at,
+            client_id=log.client_id,
         )
 
 
@@ -31,4 +33,10 @@ class CreateWeightLogInputDTO:
     user_id: int
     weight: float
     client_id: str
+    recorded_at: date | None = None
+
+
+@dataclass(frozen=True)
+class UpdateWeightLogInputDTO:
+    weight: float
     recorded_at: date | None = None

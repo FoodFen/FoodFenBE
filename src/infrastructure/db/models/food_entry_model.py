@@ -33,6 +33,7 @@ class IngredientORM(UUIDPrimaryKey, Base):
     protein_g: Mapped[float] = mapped_column(Float, nullable=False)
     fat_g: Mapped[float] = mapped_column(Float, nullable=False)
     fiber_g: Mapped[float | None] = mapped_column(Float, nullable=True)
+    client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     def to_domain(self) -> Ingredient:
         return Ingredient(
@@ -45,6 +46,7 @@ class IngredientORM(UUIDPrimaryKey, Base):
             protein_g=self.protein_g,
             fat_g=self.fat_g,
             fiber_g=self.fiber_g,
+            client_id=self.client_id,
         )
 
     @staticmethod
@@ -59,6 +61,7 @@ class IngredientORM(UUIDPrimaryKey, Base):
             protein_g=ingredient.protein_g,
             fat_g=ingredient.fat_g,
             fiber_g=ingredient.fiber_g,
+            client_id=ingredient.client_id,
         )
 
 

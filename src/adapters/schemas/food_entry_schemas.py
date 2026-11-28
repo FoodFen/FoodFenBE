@@ -20,6 +20,7 @@ class CreateIngredientRequest(CamelModel):
     protein_g: float
     fat_g: float
     fiber_g: float | None = None
+    client_id: str | None = None
 
 
 class CreateFoodEntryRequest(CamelModel):
@@ -48,6 +49,7 @@ class IngredientResponse(CamelModel):
     protein_g: float
     fat_g: float
     fiber_g: float | None
+    client_id: str | None
 
     @classmethod
     def from_dto(cls, dto: IngredientOutputDTO) -> IngredientResponse:
@@ -61,6 +63,7 @@ class IngredientResponse(CamelModel):
             protein_g=dto.protein_g,
             fat_g=dto.fat_g,
             fiber_g=dto.fiber_g,
+            client_id=dto.client_id,
         )
 
 
@@ -79,6 +82,7 @@ class FoodEntryResponse(CamelModel):
     ai_feedback: AiFeedback | None
     logged_at: datetime
     logged_on: date
+    client_id: str
     ingredients: list[IngredientResponse]
 
     @classmethod
@@ -98,6 +102,7 @@ class FoodEntryResponse(CamelModel):
             ai_feedback=dto.ai_feedback,
             logged_at=dto.logged_at,
             logged_on=dto.logged_on,
+            client_id=dto.client_id,
             ingredients=[IngredientResponse.from_dto(i) for i in dto.ingredients],
         )
 

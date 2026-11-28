@@ -257,3 +257,16 @@ async def test_delete_raises_not_found_for_another_users_entry():
     use_case = DeleteFoodEntryUseCase(food_entries=repo)
     with pytest.raises(FoodEntryNotFoundException):
         await use_case.execute(user_id=999, entry_id=created.id)
+
+
+async def test_ingredient_client_id_is_stored_and_none_when_omitted():
+    use_case = CreateFoodEntryUseCase(food_entries=FakeFoodEntryRepo())
+    dto = _input_dto()
+    with_id = CreateIngredientInputDTO(
+        name="rice", quantity_g=100.0, kcal=130, carbs_g=28.0, protein_g=2.0, fat_g=0.3,
+        client_id="ing_1",
+    )
+    result = await use_case.execute(
+        CreateFoodEntryInputDTO(**{**dto.__dict__, "ingredients": [*dto.ingredients, with_id]})
+    )
+    assert [i.client_id for i in result.ingredients] == [None, "ing_1"]

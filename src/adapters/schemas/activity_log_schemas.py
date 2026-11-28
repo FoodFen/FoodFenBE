@@ -20,6 +20,7 @@ class ActivityLogResponse(CamelModel):
     source: ActivitySource
     logged_at: datetime
     logged_on: date
+    client_id: str
 
     @classmethod
     def from_dto(cls, dto: ActivityLogOutputDTO) -> ActivityLogResponse:
@@ -31,6 +32,7 @@ class ActivityLogResponse(CamelModel):
             source=dto.source,
             logged_at=dto.logged_at,
             logged_on=dto.logged_on,
+            client_id=dto.client_id,
         )
 
 

@@ -45,7 +45,8 @@ async def test_returns_the_seeded_log_with_camel_case_shape(client, signed_up):
     body = resp.json()
     assert len(body) == 1
     log = body[0]
-    assert set(log.keys()) == {"id", "userId", "weight", "recordedAt"}
+    assert set(log.keys()) == {"id", "userId", "weight", "recordedAt", "clientId"}
+    assert log["clientId"] == "weight_1"
     assert log["userId"] == user_id
     assert log["weight"] == 60.4
     assert log["recordedAt"] == "2026-01-15"
@@ -66,3 +67,62 @@ async def test_post_with_repeated_client_id_returns_the_same_log(client, signed_
     first = (await client.post("/weight-logs", json=_CREATE_BODY, headers=headers)).json()
     second = (await client.post("/weight-logs", json=_CREATE_BODY, headers=headers)).json()
     assert first["id"] == second["id"]
+
+
+async def test_post_echoes_client_id(client, signed_up):
+    headers = {"Authorization": f"Bearer {signed_up['accessToken']}"}
+    resp = await client.post("/weight-logs", json=_CREATE_BODY, headers=headers)
+    assert resp.json()["clientId"] == "weight_1"
+
+
+async def test_patch_changes_the_weight_and_a_following_get_shows_it(client, signed_up):
+    headers = {"Authorization": f"Bearer {signed_up['accessToken']}"}
+    created = (await client.post("/weight-logs", json=_CREATE_BODY, headers=headers)).json()
+
+    resp = await client.patch(
+        f"/weight-logs/{created['id']}", json={"weight": 59.0}, headers=headers
+    )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["weight"] == 59.0
+    assert body["clientId"] == "weight_1"
+    assert body["recordedAt"] == "2026-01-15"  # omitted recordedAt keeps the existing one
+    listed = await client.get(
+        "/weight-logs", params={"from": "2026-01-01", "to": "2026-01-31"}, headers=headers
+    )
+    assert [row["weight"] for row in listed.json()] == [59.0]
+
+
+async def test_patch_can_move_recorded_at(client, signed_up):
+    headers = {"Authorization": f"Bearer {signed_up['accessToken']}"}
+    created = (await client.post("/weight-logs", json=_CREATE_BODY, headers=headers)).json()
+    resp = await client.patch(
+        f"/weight-logs/{created['id']}",
+        json={"weight": 59.0, "recordedAt": "2026-01-16"},
+        headers=headers,
+    )
+    assert resp.json()["recordedAt"] == "2026-01-16"
+
+
+async def test_patch_rejects_another_users_log(client, signed_up):
+    headers = {"Authorization": f"Bearer {signed_up['accessToken']}"}
+    created = (await client.post("/weight-logs", json=_CREATE_BODY, headers=headers)).json()
+    other = await client.post(
+        "/auth/sign-up",
+        json={"email": "weightother@example.com", "password": "s3cret-pass", "displayName": "Other"},
+    )
+    other_headers = {"Authorization": f"Bearer {other.json()['accessToken']}"}
+
+    resp = await client.patch(
+        f"/weight-logs/{created['id']}", json={"weight": 59.0}, headers=other_headers
+    )
+    assert resp.status_code == 404
+
+
+async def test_patch_unknown_id_returns_404(client, signed_up):
+    headers = {"Authorization": f"Bearer {signed_up['accessToken']}"}
+    resp = await client.patch(
+        "/weight-logs/00000000-0000-0000-0000-000000000000", json={"weight": 59.0}, headers=headers
+    )
+    assert resp.status_code == 404

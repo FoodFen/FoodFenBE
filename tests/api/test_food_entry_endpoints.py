@@ -245,3 +245,42 @@ async def test_list_excludes_entries_outside_the_range(client, signed_up):
 
     assert resp.status_code == 200
     assert resp.json() == []
+
+
+async def test_entry_and_ingredient_client_ids_are_echoed(client, signed_up):
+    headers = {"Authorization": f"Bearer {signed_up['accessToken']}"}
+    body = {
+        **_BODY,
+        "ingredients": [
+            {**_BODY["ingredients"][0], "clientId": "ing_1"},
+            {**_BODY["ingredients"][0], "name": "rice"},
+        ],
+    }
+
+    created = (await client.post("/food-entries", json=body, headers=headers)).json()
+    assert created["clientId"] == "entry_1"
+    assert [i["clientId"] for i in created["ingredients"]] == ["ing_1", None]
+
+    fetched = (await client.get(f"/food-entries/{created['id']}", headers=headers)).json()
+    assert fetched["clientId"] == "entry_1"
+    assert [i["clientId"] for i in fetched["ingredients"]] == ["ing_1", None]
+
+    listed = (
+        await client.get(
+            "/food-entries", params={"from": "2000-01-01", "to": "2100-01-01"}, headers=headers
+        )
+    ).json()
+    assert [i["clientId"] for i in listed[0]["ingredients"]] == ["ing_1", None]
+
+
+async def test_patch_echoes_entry_and_ingredient_client_ids(client, signed_up):
+    headers = {"Authorization": f"Bearer {signed_up['accessToken']}"}
+    created = (await client.post("/food-entries", json=_BODY, headers=headers)).json()
+    update = {k: v for k, v in _BODY.items() if k != "clientId"}
+    update["ingredients"] = [{**_BODY["ingredients"][0], "clientId": "ing_9"}]
+
+    resp = await client.patch(f"/food-entries/{created['id']}", json=update, headers=headers)
+
+    assert resp.status_code == 200
+    assert resp.json()["clientId"] == "entry_1"
+    assert resp.json()["ingredients"][0]["clientId"] == "ing_9"

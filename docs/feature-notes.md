@@ -323,3 +323,11 @@ All under `/admin` (admin-only, camelCase), in `admin_controller.py`; use cases 
   the others pick the change up within the 600 s TTL.
 - **List/search** is in memory over `list_all()` (folded name / English name / aliases / slug, sorted by folded
   name). Move it to SQL if the catalog grows large.
+
+## Diary sync (food/activity/water/weight/goals/streak)
+
+- Every response row (food entries, their ingredients, daily goals, activity/water/weight logs) echoes the
+  `clientId` it was created with. Ingredient `client_id` is nullable (`ingredients.client_id`, migration 0038): `null` when sent without one.
+- `PATCH /weight-logs/{id}` full-replaces `weight` (+ optional `recordedAt`, else kept); `client_id` is kept. Other user's / unknown id → 404.
+- `GET /streak` → 200 with the row, or 200 with a JSON `null` body when the user has none (never 404).
+  `POST /streak` takes the sent `currentStreak`/`lastActiveDate` but stores `longestStreak = max(stored, sent)`.

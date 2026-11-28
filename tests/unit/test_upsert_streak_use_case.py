@@ -13,6 +13,9 @@ class FakeStreakRepository:
     def __init__(self) -> None:
         self._by_user: dict[int, Streak] = {}
 
+    async def get_by_user(self, user_id: int) -> Streak | None:
+        return self._by_user.get(user_id)
+
     async def upsert(self, streak: Streak) -> Streak:
         existing = self._by_user.get(streak.user_id)
         if existing is not None:
@@ -49,3 +52,35 @@ async def test_second_push_replaces_the_same_row():
 
     assert second.id == first.id
     assert second.current_streak == 4
+
+
+async def test_a_smaller_pushed_longest_streak_does_not_lower_the_stored_one():
+    use_case = UpsertStreakUseCase(streaks=FakeStreakRepository())
+    await use_case.execute(
+        UpsertStreakInputDTO(
+            user_id=1, current_streak=3, longest_streak=5, last_active_date=date(2026, 1, 15)
+        )
+    )
+
+    result = await use_case.execute(
+        UpsertStreakInputDTO(
+            user_id=1, current_streak=1, longest_streak=2, last_active_date=date(2026, 1, 20)
+        )
+    )
+
+    assert result.longest_streak == 5
+    assert result.current_streak == 1
+    assert result.last_active_date == date(2026, 1, 20)
+
+
+async def test_a_larger_pushed_longest_streak_raises_the_stored_one():
+    use_case = UpsertStreakUseCase(streaks=FakeStreakRepository())
+    await use_case.execute(
+        UpsertStreakInputDTO(user_id=1, current_streak=3, longest_streak=5, last_active_date=None)
+    )
+
+    result = await use_case.execute(
+        UpsertStreakInputDTO(user_id=1, current_streak=9, longest_streak=9, last_active_date=None)
+    )
+
+    assert result.longest_streak == 9

@@ -97,6 +97,8 @@ from src.application.use_cases.update_activity_log import UpdateActivityLogUseCa
 from src.application.use_cases.update_food_entry import UpdateFoodEntryUseCase
 from src.application.use_cases.update_user_profile import UpdateUserProfileUseCase
 from src.application.use_cases.update_water_log import UpdateWaterLogUseCase
+from src.application.use_cases.update_weight_log import UpdateWeightLogUseCase
+from src.application.use_cases.get_streak import GetStreakUseCase
 from src.application.use_cases.upsert_streak import UpsertStreakUseCase
 from src.application.use_cases.verify_email import VerifyEmailUseCase
 from src.application.use_cases.create_dish import CreateDishUseCase
@@ -591,8 +593,17 @@ def get_create_weight_log_use_case(
     return CreateWeightLogUseCase(weight_logs=weight_logs)
 
 
+def get_update_weight_log_use_case(
+    weight_logs: WeightLogRepositoryDep,
+) -> UpdateWeightLogUseCase:
+    return UpdateWeightLogUseCase(weight_logs=weight_logs)
+
+
 CreateWeightLogUseCaseDep = Annotated[
     CreateWeightLogUseCase, Depends(get_create_weight_log_use_case)
+]
+UpdateWeightLogUseCaseDep = Annotated[
+    UpdateWeightLogUseCase, Depends(get_update_weight_log_use_case)
 ]
 
 
@@ -634,6 +645,13 @@ def get_upsert_streak_use_case(streaks: StreakRepositoryDep) -> UpsertStreakUseC
 
 
 UpsertStreakUseCaseDep = Annotated[UpsertStreakUseCase, Depends(get_upsert_streak_use_case)]
+
+
+def get_get_streak_use_case(streaks: StreakRepositoryDep) -> GetStreakUseCase:
+    return GetStreakUseCase(streaks=streaks)
+
+
+GetStreakUseCaseDep = Annotated[GetStreakUseCase, Depends(get_get_streak_use_case)]
 
 
 def get_get_quests_use_case(

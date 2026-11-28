@@ -19,6 +19,7 @@ class ActivityLogOutputDTO:
     source: ActivitySource
     logged_at: datetime
     logged_on: date
+    client_id: str
 
     @classmethod
     def from_entity(cls, log: ActivityLog) -> ActivityLogOutputDTO:
@@ -30,6 +31,7 @@ class ActivityLogOutputDTO:
             source=log.source,
             logged_at=log.logged_at,
             logged_on=log.logged_on,
+            client_id=log.client_id,
         )
 
 

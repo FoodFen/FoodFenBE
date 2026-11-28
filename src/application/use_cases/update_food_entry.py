@@ -54,6 +54,7 @@ class UpdateFoodEntryUseCase:
                     protein_g=i.protein_g,
                     fat_g=i.fat_g,
                     fiber_g=i.fiber_g,
+                    client_id=i.client_id,
                 )
                 for i in (input_dto.ingredients or [])
             ],
