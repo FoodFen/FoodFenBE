@@ -141,9 +141,32 @@ async def test_restaurant_list_search_ignores_accents(client, make_user, restaur
     assert await names("Bún Chả") == ["Bún Chả Hương Liên"]
 
 
+async def test_restaurant_list_sort_and_order(client, make_user, restaurant_body, dish_body):
+    admin, _ = await make_user("admin@example.com", admin=True)
+    made = {}
+    for i, (name, dishes) in enumerate([("apple", 0), ("Banana", 2), ("cherry", 1), ("date", 0)]):
+        made[name] = (await _restaurant_with(client, make_user, restaurant_body, dish_body, f"o{i}@x.co", name, dishes))[1]
+
+    async def get(query=""):
+        resp = await client.get(f"/admin/restaurants?{query}", headers=admin)
+        assert resp.status_code == 200, resp.text
+        return [r["name"] for r in resp.json()["restaurants"]]
+
+    created = ["apple", "Banana", "cherry", "date"]
+    assert await get() == created  # default: updatedAt asc
+    assert await get("sort=updatedAt&order=asc") == created
+    assert await get("sort=updatedAt&order=desc") == created[::-1]
+    assert await get("sort=name") == ["apple", "Banana", "cherry", "date"]  # case-insensitive
+    assert await get("sort=name&order=desc") == ["date", "cherry", "Banana", "apple"]
+    zero_by_id = sorted(["apple", "date"], key=made.get)
+    assert await get("sort=pendingDishes") == [*zero_by_id, "cherry", "Banana"]  # ties: id, same direction
+    assert await get("sort=pendingDishes&order=desc") == ["Banana", "cherry", *zero_by_id[::-1]]
+    assert await get("sort=name&limit=2&cursor=2") == ["cherry", "date"]  # paging follows the sort
+
+
 async def test_restaurant_list_rejects_bad_paging(client, make_user):
     admin, _ = await make_user("admin@example.com", admin=True)
-    for query in ("limit=0", "limit=51", "cursor=abc"):
+    for query in ("limit=0", "limit=51", "cursor=abc", "sort=bogus", "order=up"):
         assert (await client.get(f"/admin/restaurants?{query}", headers=admin)).status_code == 422
 
 

@@ -99,6 +99,48 @@ async def test_list_row_shape_sorted_by_folded_name(client, admin):
     assert body["foods"][2]["verified"] is False and body["foods"][2]["sourceRef"] is None
 
 
+async def test_list_sort_and_order_with_slug_as_the_tie_breaker(client, admin):
+    await _seed("c", "Cơm", kcal=300, category=FoodCategory.COM)
+    await _seed("a", "Ăn vặt", kcal=100, category=FoodCategory.MON_NUOC)
+    await _seed("b", "Bún", kcal=300, category=FoodCategory.BUN_TRON)
+
+    async def slugs(query):
+        resp = await client.get(f"/admin/foods?{query}", headers=admin)
+        assert resp.status_code == 200, resp.text
+        return [f["slug"] for f in resp.json()["foods"]]
+
+    assert await slugs("") == ["a", "b", "c"]  # default: name asc
+    assert await slugs("sort=name&order=desc") == ["c", "b", "a"]
+    assert await slugs("sort=kcal") == ["a", "b", "c"]  # 300 ties on slug
+    assert await slugs("sort=kcal&order=desc") == ["c", "b", "a"]
+    assert await slugs("sort=category") == ["b", "c", "a"]  # bun-tron, com, mon-nuoc
+    assert await slugs("sort=category&order=desc") == ["a", "c", "b"]
+    assert await slugs("sort=kcal&limit=2&cursor=2") == ["c"]
+    bad = await client.get("/admin/foods?sort=bogus", headers=admin)
+    assert bad.status_code == 422 and set(bad.json()) == {"message", "errors"} and "query.sort" in bad.json()["errors"]
+    assert (await client.get("/admin/foods?order=up", headers=admin)).status_code == 422
+
+
+async def test_openapi_lists_the_sort_values_in_camel_case(client):
+    spec = (await client.get("/openapi.json")).json()
+    expected = {
+        "/admin/restaurants": ["updatedAt", "name", "pendingDishes"],
+        "/admin/users": ["createdAt", "name", "streak"],
+        "/admin/payments": ["createdAt", "amount", "paidAt"],
+        "/admin/foods": ["name", "kcal", "category"],
+        "/admin/food-misses": ["count", "lastSeen", "name"],
+    }
+    for path, values in expected.items():
+        params = {p["name"]: p["schema"] for p in spec["paths"][path]["get"]["parameters"]}
+        assert [v for v in _enum_values(spec, params["sort"])] == values, path
+        assert _enum_values(spec, params["order"]) == ["asc", "desc"], path
+
+
+def _enum_values(spec, schema):
+    ref = schema.get("$ref") or schema.get("allOf", [{}])[0].get("$ref")
+    return (spec["components"]["schemas"][ref.rsplit("/", 1)[1]] if ref else schema)["enum"]
+
+
 async def test_list_filters_and_paging(client, admin):
     await _seed("a", "A", category=FoodCategory.COM)
     await _seed("b", "B", kind=FoodSourceKind.LEGACY)
@@ -403,6 +445,52 @@ async def test_misses_listed_by_count_then_recency_with_existing_food(client, ad
     assert by_key["a"]["existingFood"] is None
     assert set(by_key["a"]) == {"id", "key", "name", "language", "count", "firstSeenAt", "lastSeenAt", "status", "existingFood"}
     assert by_key["a"]["status"] == "open"
+
+
+async def test_misses_sort_and_order(client, admin):
+    await _record(("b", "Bún"), ("a", "apple"), ("c", "Cơm"))
+    await _record(("a", "apple"), at=T0 + timedelta(hours=1))
+    await _record(("c", "Cơm"), at=T0 + timedelta(hours=2))
+    await _record(("c", "Cơm"), at=T0 + timedelta(hours=3))
+
+    async def keys(query):
+        resp = await client.get(f"/admin/food-misses?{query}", headers=admin)
+        assert resp.status_code == 200, resp.text
+        return [m["key"] for m in resp.json()["misses"]]
+
+    assert await keys("") == ["c", "a", "b"]  # default: count desc, lastSeen desc
+    assert await keys("sort=count&order=desc") == ["c", "a", "b"]
+    assert await keys("sort=count&order=asc") == ["b", "a", "c"]
+    assert await keys("sort=lastSeen") == ["c", "a", "b"]  # default order is desc
+    assert await keys("sort=lastSeen&order=asc") == ["b", "a", "c"]
+    assert await keys("sort=name&order=asc") == ["a", "b", "c"]  # apple, Bún, Cơm: case-insensitive
+    assert await keys("sort=name&order=desc") == ["c", "b", "a"]
+    assert (await client.get("/admin/food-misses?sort=bogus", headers=admin)).status_code == 422
+
+
+async def test_misses_sort_ties_fall_back_to_id(client, admin):
+    await _record(("a", "A"), ("b", "B"), ("c", "C"))  # same count, same lastSeen
+    body = (await client.get("/admin/food-misses?sort=lastSeen", headers=admin)).json()
+    ids = [m["id"] for m in body["misses"]]
+    assert ids == sorted(ids)
+
+
+async def test_misses_search_ignores_accents_and_case_and_matches_name_or_key(client, admin):
+    await _record(("x1", "Phở bò"), ("pho ga", "Gà"), ("bun", "Bún"), ("100%", "Giảm 100%"))
+    await _record(("bun", "Bún"), at=T0 + timedelta(hours=1))
+
+    async def search(q, extra=""):
+        return (await client.get(f"/admin/food-misses?q={q}{extra}", headers=admin)).json()
+
+    assert sorted(m["key"] for m in (await search("pho"))["misses"]) == ["pho ga", "x1"]  # name accent, and key
+    assert [m["key"] for m in (await search("PHỞ%20BÒ"))["misses"]] == ["x1"]
+    assert [m["key"] for m in (await search("bun"))["misses"]] == ["bun"]
+    assert (await search("%25"))["total"] == 1  # '%' is literal
+    assert (await search("zzz")) == {"misses": [], "total": 0, "nextCursor": None}
+    page = await search("pho", "&limit=1")
+    assert (len(page["misses"]), page["total"], page["nextCursor"]) == (1, 2, "1")  # total follows the filter
+    assert (await search("%20"))["total"] == 4  # blank q is no filter
+    assert (await client.get(f"/admin/food-misses?q={'x' * 101}", headers=admin)).status_code == 422
 
 
 async def test_misses_page(client, admin):

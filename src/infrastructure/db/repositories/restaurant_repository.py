@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from uuid import UUID
 
 from sqlalchemy import and_, case, delete, func, or_, select
@@ -12,11 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.application.dtos.admin import AdminRestaurantRowDTO
 from src.domain.entities.dish import Dish
 from src.domain.entities.restaurant import Restaurant
-from src.domain.enums import ModerationStatus
+from src.domain.enums import AdminRestaurantSort, ModerationStatus, SortOrder
 from src.domain.exceptions import RestaurantAlreadyExistsException
 from src.infrastructure.db.models.dish_model import DishORM
 from src.infrastructure.db.models.restaurant_model import RestaurantORM
 from src.infrastructure.db.models.user_model import UserORM
+from src.infrastructure.db.query_helpers import contains_folded, directed
 
 
 class SQLAlchemyRestaurantRepository:
@@ -47,7 +47,14 @@ class SQLAlchemyRestaurantRepository:
         await self._session.flush()
 
     async def list_for_admin(
-        self, needs_review: bool, status: ModerationStatus | None, q: str | None, offset: int, limit: int
+        self,
+        needs_review: bool,
+        status: ModerationStatus | None,
+        q: str | None,
+        offset: int,
+        limit: int,
+        sort: AdminRestaurantSort,
+        order: SortOrder,
     ) -> tuple[list[AdminRestaurantRowDTO], int]:
         dish_count = func.count(DishORM.id)
         pending_count = func.coalesce(
@@ -68,16 +75,7 @@ class SQLAlchemyRestaurantRepository:
         if status is not None:
             stmt = stmt.where(RestaurantORM.status == status)
         if q and q.strip():
-            escaped = re.sub(r"([\\%_])", r"\\\1", q.strip())
-            pattern = func.unaccent(func.lower(f"%{escaped}%"))
-            stmt = stmt.where(
-                or_(
-                    *(
-                        func.unaccent(func.lower(col)).like(pattern, escape="\\")
-                        for col in (RestaurantORM.name, UserORM.name, UserORM.email)
-                    )
-                )
-            )
+            stmt = stmt.where(contains_folded(q, RestaurantORM.name, UserORM.name, UserORM.email))
         if needs_review:
             stmt = stmt.having(
                 or_(
@@ -86,9 +84,16 @@ class SQLAlchemyRestaurantRepository:
                 )
             )
         total = await self._session.scalar(select(func.count()).select_from(stmt.subquery()))
+        sort_column = {
+            AdminRestaurantSort.UPDATED_AT: RestaurantORM.updated_at,
+            AdminRestaurantSort.NAME: func.lower(RestaurantORM.name),
+            AdminRestaurantSort.PENDING_DISHES: pending_count,
+        }[sort]
         rows = (
             await self._session.execute(
-                stmt.order_by(RestaurantORM.updated_at, RestaurantORM.id).offset(offset).limit(limit)
+                stmt.order_by(directed(sort_column, order), directed(RestaurantORM.id, order))
+                .offset(offset)
+                .limit(limit)
             )
         ).all()
         return [

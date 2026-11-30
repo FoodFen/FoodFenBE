@@ -82,7 +82,7 @@ async def test_users_tier_filter_and_paging(client, make_user):
     assert (await client.get("/admin/users?tier=premium", headers=admin)).json()["total"] == 0
 
 
-@pytest.mark.parametrize("query", ["limit=0", "limit=51", "cursor=abc", "cursor=-1", "tier=gold", f"q={'x' * 101}"])
+@pytest.mark.parametrize("query", ["limit=0", "limit=51", "cursor=abc", "cursor=-1", "tier=gold", "sort=bogus", "order=up", f"q={'x' * 101}"])
 async def test_users_bad_params_are_422(client, make_user, query):
     admin, _ = await make_user("admin@example.com", admin=True)
     assert (await client.get(f"/admin/users?{query}", headers=admin)).status_code == 422

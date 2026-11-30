@@ -8,7 +8,7 @@ from uuid import UUID
 from src.application.dtos.admin import AdminRestaurantRowDTO
 from src.domain.entities.dish import Dish
 from src.domain.entities.restaurant import Restaurant
-from src.domain.enums import ModerationStatus
+from src.domain.enums import AdminRestaurantSort, ModerationStatus, SortOrder
 
 
 class RestaurantRepositoryProtocol(Protocol):
@@ -23,10 +23,17 @@ class RestaurantRepositoryProtocol(Protocol):
     async def update(self, restaurant: Restaurant) -> None: ...
 
     async def list_for_admin(
-        self, needs_review: bool, status: ModerationStatus | None, q: str | None, offset: int, limit: int
+        self,
+        needs_review: bool,
+        status: ModerationStatus | None,
+        q: str | None,
+        offset: int,
+        limit: int,
+        sort: AdminRestaurantSort,
+        order: SortOrder,
     ) -> tuple[list[AdminRestaurantRowDTO], int]:
-        """Oldest ``updated_at`` first (id breaks ties): the page ``[offset, offset + limit)`` and the total
-        match count. ``needs_review``: pending restaurants, or approved ones with at least one pending
+        """Ordered by ``sort`` in ``order`` (id breaks ties, in the same direction): the page
+        ``[offset, offset + limit)`` and the total match count. ``needs_review``: pending restaurants, or approved ones with at least one pending
         dish. ``q``: substring of the restaurant name, owner name or owner email."""
         ...
 

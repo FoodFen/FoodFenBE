@@ -11,8 +11,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.entities.food_miss import FoodMiss
-from src.domain.enums import FoodMissStatus
+from src.domain.enums import FoodMissSort, FoodMissStatus, SortOrder
 from src.infrastructure.db.models.food_miss_model import FoodMissORM
+from src.infrastructure.db.query_helpers import contains_folded, directed
 
 
 class SQLAlchemyFoodMissRepository:
@@ -37,14 +38,28 @@ class SQLAlchemyFoodMissRepository:
         async with self._session.begin_nested():
             await self._session.execute(stmt)
 
-    async def list(self, status: FoodMissStatus, offset: int, limit: int) -> tuple[list[FoodMiss], int]:
-        total = await self._session.scalar(
-            select(func.count()).select_from(FoodMissORM).where(FoodMissORM.status == status)
-        )
+    async def list(
+        self,
+        status: FoodMissStatus,
+        offset: int,
+        limit: int,
+        q: str | None = None,
+        sort: FoodMissSort = FoodMissSort.COUNT,
+        order: SortOrder = SortOrder.DESC,
+    ) -> tuple[list[FoodMiss], int]:
+        where = [FoodMissORM.status == status]
+        if q and q.strip():
+            where.append(contains_folded(q, FoodMissORM.name, FoodMissORM.key))
+        total = await self._session.scalar(select(func.count()).select_from(FoodMissORM).where(*where))
+        sort_columns = {
+            FoodMissSort.COUNT: (FoodMissORM.count, FoodMissORM.last_seen_at),
+            FoodMissSort.LAST_SEEN: (FoodMissORM.last_seen_at,),
+            FoodMissSort.NAME: (func.lower(FoodMissORM.name),),
+        }[sort]
         rows = await self._session.scalars(
             select(FoodMissORM)
-            .where(FoodMissORM.status == status)
-            .order_by(FoodMissORM.count.desc(), FoodMissORM.last_seen_at.desc(), FoodMissORM.id)
+            .where(*where)
+            .order_by(*(directed(c, order) for c in sort_columns), FoodMissORM.id)
             .offset(offset)
             .limit(limit)
         )

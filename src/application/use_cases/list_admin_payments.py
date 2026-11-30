@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from src.application.dtos.admin import AdminPaymentFilterDTO, AdminPaymentListDTO
 from src.application.ports.payment_repository import PaymentRepositoryProtocol
 from src.application.use_cases.get_admin_dashboard import VIETNAM
-from src.domain.enums import PaymentProvider, PaymentStatus, PlanType
+from src.domain.enums import AdminPaymentSort, PaymentProvider, PaymentStatus, PlanType, SortOrder
 from src.domain.exceptions import InvalidAttributeException
 
 
@@ -30,6 +30,8 @@ class ListAdminPaymentsUseCase:
         to_date: date | None,
         offset: int = 0,
         limit: int = 20,
+        sort: AdminPaymentSort = AdminPaymentSort.CREATED_AT,
+        order: SortOrder = SortOrder.DESC,
     ) -> AdminPaymentListDTO:
         if from_date and to_date and from_date > to_date:
             raise InvalidAttributeException("'from' must not be after 'to'")
@@ -39,7 +41,7 @@ class ListAdminPaymentsUseCase:
         except OverflowError as exc:
             raise InvalidAttributeException("date out of range") from exc
         rows, total = await self.payments.list_for_admin(
-            AdminPaymentFilterDTO(q, status, plan_type, provider, start, end), offset, limit
+            AdminPaymentFilterDTO(q, status, plan_type, provider, start, end, sort, order), offset, limit
         )
         page_end = offset + limit
         return AdminPaymentListDTO(

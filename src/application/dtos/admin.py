@@ -11,11 +11,13 @@ from src.application.dtos.quiz import QuizOptionDTO
 from src.application.dtos.restaurant import DishOutputDTO, RestaurantOutputDTO
 from src.domain.entities.quiz import QuizQuestion
 from src.domain.enums import (
+    AdminPaymentSort,
     ModerationStatus,
     PaymentProvider,
     PaymentStatus,
     PlanType,
     QuestCadence,
+    SortOrder,
     SubscriptionTier,
     UserRole,
 )
@@ -140,6 +142,8 @@ class AdminPaymentFilterDTO:
     provider: PaymentProvider | None = None
     start: datetime | None = None
     end: datetime | None = None
+    sort: AdminPaymentSort = AdminPaymentSort.CREATED_AT
+    order: SortOrder = SortOrder.DESC
 
 
 @dataclass(frozen=True)

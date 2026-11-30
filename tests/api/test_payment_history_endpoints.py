@@ -125,6 +125,36 @@ async def test_admin_paging_total_and_order(client, make_user):
     assert (_codes(last), last["total"], last["nextCursor"]) == (codes[4:], 5, None)
 
 
+async def test_admin_sort_by_amount_ties_break_on_id_in_the_same_direction(client, make_user):
+    admin, _ = await make_user("admin@example.com", admin=True)
+    _, uid = await make_user("u@example.com")
+    for i, amount in enumerate([49000, 99000, 49000, 199000]):
+        await _pay(uid, created=_NOW - timedelta(hours=i), amount=amount)
+
+    async def rows(query):
+        return [(p["amount"], p["id"]) for p in (await _admin_get(client, admin, query))["payments"]]
+
+    asc, desc = await rows("sort=amount&order=asc"), await rows("sort=amount&order=desc")
+    assert [a for a, _ in asc] == [49000, 49000, 99000, 199000]
+    assert [a for a, _ in desc] == [199000, 99000, 49000, 49000]
+    assert [i for _, i in asc[:2]] == sorted(i for _, i in asc[:2])
+    assert [i for _, i in desc[2:]] == sorted((i for _, i in desc[2:]), reverse=True)
+
+
+async def test_admin_sort_by_created_at_and_paid_at_with_unpaid_last_both_ways(client, make_user):
+    admin, _ = await make_user("admin@example.com", admin=True)
+    _, uid = await make_user("u@example.com")
+    old = await _pay(uid, created=_NOW - timedelta(hours=3))
+    unpaid = await _pay(uid, status=PaymentStatus.PENDING, created=_NOW - timedelta(hours=2))
+    mid = await _pay(uid, created=_NOW - timedelta(hours=1))
+    new = await _pay(uid, created=_NOW)
+
+    assert _codes(await _admin_get(client, admin)) == [new, mid, unpaid, old]  # default: createdAt desc
+    assert _codes(await _admin_get(client, admin, "sort=createdAt&order=asc")) == [old, unpaid, mid, new]
+    assert _codes(await _admin_get(client, admin, "sort=paidAt&order=asc")) == [old, mid, new, unpaid]
+    assert _codes(await _admin_get(client, admin, "sort=paidAt")) == [new, mid, old, unpaid]
+
+
 async def test_admin_total_counts_all_filter_matches_not_the_page(client, make_user):
     admin, _ = await make_user("admin@example.com", admin=True)
     _, uid = await make_user("u@example.com")
@@ -139,7 +169,7 @@ async def test_admin_total_counts_all_filter_matches_not_the_page(client, make_u
 @pytest.mark.parametrize(
     "query",
     ["limit=0", "limit=51", "cursor=abc", "cursor=-1", "status=bogus", "planType=bogus", "provider=bogus",
-     "from=nope", f"q={'x' * 101}", "from=2026-03-11&to=2026-03-10"],
+     "from=nope", "sort=bogus", "order=up", f"q={'x' * 101}", "from=2026-03-11&to=2026-03-10"],
 )
 async def test_admin_bad_params_are_rejected(client, make_user, query):
     admin, _ = await make_user("admin@example.com", admin=True)

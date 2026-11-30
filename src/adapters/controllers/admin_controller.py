@@ -53,12 +53,18 @@ from src.application.dtos.quiz import QuizOptionDTO
 from src.application.dtos.restaurant import ReviewNoticeDTO
 from src.application.ports.email_verification_notifier import EmailVerificationNotifierProtocol
 from src.domain.enums import (
+    AdminFoodSort,
+    AdminPaymentSort,
+    AdminRestaurantSort,
+    AdminUserSort,
     FoodCategory,
+    FoodMissSort,
     FoodMissStatus,
     ModerationStatus,
     PaymentProvider,
     PaymentStatus,
     PlanType,
+    SortOrder,
     SubscriptionTier,
 )
 from src.infrastructure.di import (
@@ -118,13 +124,16 @@ async def list_restaurants(
     needs_review: Annotated[bool, Query(alias="needsReview")] = False,
     status: ModerationStatus | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
+    sort: AdminRestaurantSort = AdminRestaurantSort.UPDATED_AT,
+    order: SortOrder = SortOrder.ASC,
     cursor: Annotated[str | None, Query(pattern=r"^\d{1,9}$")] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> AdminRestaurantListResponse:
     """``q`` matches the restaurant name, owner name or owner email (case-insensitive substring).
-    ``cursor`` is opaque: pass back the previous page's ``nextCursor``."""
+    ``sort`` is ``updatedAt`` (default), ``name`` (case-insensitive) or ``pendingDishes``; ``order`` is ``asc``
+    (default) or ``desc``. ``cursor`` is opaque: pass back the previous page's ``nextCursor``."""
     return AdminRestaurantListResponse.from_dto(
-        await use_case.execute(needs_review, status, q, int(cursor or 0), limit)
+        await use_case.execute(needs_review, status, q, int(cursor or 0), limit, sort, order)
     )
 
 
@@ -178,12 +187,17 @@ async def list_users(
     use_case: ListAdminUsersUseCaseDep,
     q: Annotated[str | None, Query(max_length=100)] = None,
     tier: SubscriptionTier | None = None,
+    sort: AdminUserSort = AdminUserSort.CREATED_AT,
+    order: SortOrder = SortOrder.DESC,
     cursor: Annotated[str | None, Query(pattern=r"^\d{1,9}$")] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> AdminUserListResponse:
-    """``q`` matches name or email; ``tier`` is the effective tier. ``cursor`` is opaque: pass back
-    the previous page's ``nextCursor``."""
-    return AdminUserListResponse.from_dto(await use_case.execute(q, tier, int(cursor or 0), limit))
+    """``q`` matches name or email; ``tier`` is the effective tier. ``sort`` is ``createdAt`` (default), ``name``
+    (display name, else email) or ``streak``; ``order`` is ``asc`` or ``desc`` (default). ``cursor`` is opaque:
+    pass back the previous page's ``nextCursor``."""
+    return AdminUserListResponse.from_dto(
+        await use_case.execute(q, tier, int(cursor or 0), limit, sort=sort, order=order)
+    )
 
 
 @router.get("/payments", response_model=AdminPaymentListResponse)
@@ -195,13 +209,17 @@ async def list_payments(
     provider: PaymentProvider | None = None,
     from_: Annotated[date | None, Query(alias="from")] = None,
     to: Annotated[date | None, Query()] = None,
+    sort: AdminPaymentSort = AdminPaymentSort.CREATED_AT,
+    order: SortOrder = SortOrder.DESC,
     cursor: Annotated[str | None, Query(pattern=r"^\d{1,9}$")] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> AdminPaymentListResponse:
     """``q`` matches the payer's email or an exact order code. ``from``/``to`` are Vietnam days (UTC+7),
-    inclusive, on ``createdAt``. ``cursor`` is opaque: pass back the previous page's ``nextCursor``."""
+    inclusive, on ``createdAt``. ``sort`` is ``createdAt`` (default), ``amount`` or ``paidAt`` (unpaid last either
+    way); ``order`` is ``asc`` or ``desc`` (default). ``cursor`` is opaque: pass back the previous page's
+    ``nextCursor``."""
     return AdminPaymentListResponse.from_dto(
-        await use_case.execute(q, status, plan_type, provider, from_, to, int(cursor or 0), limit)
+        await use_case.execute(q, status, plan_type, provider, from_, to, int(cursor or 0), limit, sort, order)
     )
 
 
@@ -390,12 +408,17 @@ async def list_foods(
     category: FoodCategory | None = None,
     verified: bool | None = None,
     archived: bool = False,
+    sort: AdminFoodSort = AdminFoodSort.NAME,
+    order: SortOrder = SortOrder.ASC,
     cursor: Annotated[str | None, Query(pattern=r"^\d{1,9}$")] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> AdminFoodListResponse:
     """``q`` matches the name, English name, an alias or the slug (accent- and case-insensitive); ``archived=true``
-    lists only archived foods. Sorted by name. ``cursor`` is opaque: pass back the previous page's ``nextCursor``."""
-    return AdminFoodListResponse.from_dto(await use_case.execute(q, category, verified, archived, int(cursor or 0), limit))
+    lists only archived foods. ``sort`` is ``name`` (default, accent-insensitive), ``kcal`` or ``category``;
+    ``order`` is ``asc`` (default) or ``desc``. ``cursor`` is opaque: pass back the previous page's ``nextCursor``."""
+    return AdminFoodListResponse.from_dto(
+        await use_case.execute(q, category, verified, archived, int(cursor or 0), limit, sort, order)
+    )
 
 
 @router.post("/foods", response_model=AdminFoodResponse, status_code=status.HTTP_201_CREATED, dependencies=_invalidates_catalog)
@@ -444,12 +467,18 @@ async def list_food_changes(slug: str, use_case: ListFoodChangesUseCaseDep) -> l
 async def list_food_misses(
     use_case: ListFoodMissesUseCaseDep,
     status: FoodMissStatus = FoodMissStatus.OPEN,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    sort: FoodMissSort = FoodMissSort.COUNT,
+    order: SortOrder = SortOrder.DESC,
     cursor: Annotated[str | None, Query(pattern=r"^\d{1,9}$")] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> FoodMissListResponse:
-    """Names the AI could not match, most frequent first. ``existingFood`` is the active food that already answers
-    to the name (computed now, not stored). ``cursor`` is opaque: pass back the previous page's ``nextCursor``."""
-    return FoodMissListResponse.from_dto(await use_case.execute(status, int(cursor or 0), limit))
+    """Names the AI could not match. ``q`` matches the name or key (accent- and case-insensitive substring); ``total``
+    follows it. ``sort`` is ``count`` (default; most recent sighting breaks ties), ``lastSeen`` or ``name``
+    (case-insensitive); ``order`` is ``asc`` or ``desc`` (default), so the default is most frequent first.
+    ``existingFood`` is the active food that already answers to the name (computed now, not stored). ``cursor`` is
+    opaque: pass back the previous page's ``nextCursor``."""
+    return FoodMissListResponse.from_dto(await use_case.execute(status, int(cursor or 0), limit, q, sort, order))
 
 
 @router.post("/food-misses/{miss_id}/ignore", response_model=FoodMissResponse)

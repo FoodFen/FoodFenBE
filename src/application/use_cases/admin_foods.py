@@ -26,7 +26,15 @@ from src.application.ports.user_repository import UserRepositoryProtocol
 from src.domain.entities.catalog_food import CatalogFood, CatalogServing
 from src.domain.entities.food_change import FoodChange
 from src.domain.entities.food_miss import FoodMiss
-from src.domain.enums import FoodCategory, FoodChangeAction, FoodMissStatus, FoodSourceKind
+from src.domain.enums import (
+    AdminFoodSort,
+    FoodCategory,
+    FoodChangeAction,
+    FoodMissSort,
+    FoodMissStatus,
+    FoodSourceKind,
+    SortOrder,
+)
 from src.domain.exceptions import FoodMissNotFoundException, FoodNameTakenException, FoodNotFoundException
 
 _NUMBERS = ("kcal", "carbs_g", "protein_g", "fat_g", "fiber_g")
@@ -70,9 +78,17 @@ class ListAdminFoodsUseCase:
         archived: bool = False,
         offset: int = 0,
         limit: int = 20,
+        sort: AdminFoodSort = AdminFoodSort.NAME,
+        order: SortOrder = SortOrder.ASC,
     ) -> AdminFoodListDTO:
-        """By folded name (slug breaks ties), filter, then slice ``[offset, offset + limit)``."""
+        """Filter, order by ``sort`` in ``order`` (slug breaks ties, in the same direction), then slice
+        ``[offset, offset + limit)``."""
         needle = fold(q.strip()) if q else ""
+        keys = {
+            AdminFoodSort.NAME: lambda f: (fold(f.name), f.slug),
+            AdminFoodSort.KCAL: lambda f: (f.kcal, f.slug),
+            AdminFoodSort.CATEGORY: lambda f: (f.category.value, f.slug),
+        }
         # ponytail: every food is loaded and filtered in memory (~700 rows); move to SQL if the catalog grows large.
         shown = sorted(
             (
@@ -82,7 +98,8 @@ class ListAdminFoodsUseCase:
                 and (verified is None or f.verified == verified)
                 and (not needle or any(needle in fold(t) for t in (f.name, f.name_en or "", f.slug, *f.aliases)))
             ),
-            key=lambda f: (fold(f.name), f.slug),
+            key=keys[sort],
+            reverse=order is SortOrder.DESC,
         )
         end = offset + limit
         return AdminFoodListDTO(
@@ -231,9 +248,15 @@ class ListFoodMissesUseCase:
     misses: FoodMissRepositoryProtocol
 
     async def execute(
-        self, status: FoodMissStatus = FoodMissStatus.OPEN, offset: int = 0, limit: int = 20
+        self,
+        status: FoodMissStatus = FoodMissStatus.OPEN,
+        offset: int = 0,
+        limit: int = 20,
+        q: str | None = None,
+        sort: FoodMissSort = FoodMissSort.COUNT,
+        order: SortOrder = SortOrder.DESC,
     ) -> FoodMissListDTO:
-        page, total = await self.misses.list(status, offset, limit)
+        page, total = await self.misses.list(status, offset, limit, q, sort, order)
         existing = await _existing_foods(self.foods)
         end = offset + limit
         return FoodMissListDTO([_miss_dto(m, existing) for m in page], total, str(end) if end < total else None)

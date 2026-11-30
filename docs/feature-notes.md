@@ -212,6 +212,14 @@ update it in the same change as any decision.
   sponsored); no goal or nothing qualifies means `[]`. The main list is never
   changed. Each shown restaurant gets +1 in `ad_impressions` (Vietnam day, upsert). **Fen is neutral**: chat never sees
   sponsorship. Ad payments are `adRevenue`, not `premiumRevenue`. `priceVnd` is a JSON integer on the wire.
+- **Sorting the paged admin lists**: `GET /admin/restaurants|users|payments|foods|food-misses` take optional `sort`
+  (a per-endpoint `StrEnum` in `domain/enums.py`, camelCase values) and `order` (`SortOrder`: `asc|desc`); a bad value is
+  the usual 422. Omitted = the old order. `restaurants`: `updatedAt` (default) `name` `pendingDishes`, asc.
+  `users`: `createdAt` (default) `name` (display name, else email) `streak`, desc. `payments`: `createdAt` (default)
+  `amount` `paidAt` (unpaid always last), desc; the fields live on `AdminPaymentFilterDTO`. The id / slug tie-breaker
+  follows `order`. `foods`: `name` (default) `kcal` `category`, asc. `food-misses`: `count` (default, then
+  `lastSeen`) `lastSeen` `name`, desc; id ascending is the tie-breaker. `food-misses` also takes `q` (accent- and
+  case-insensitive substring of the name or key; `total` follows it).
 - Dashboard buckets rows into Vietnam days in `get_admin_dashboard.py` (Python, not SQL; see its
   `ponytail:` note).
 

@@ -7,11 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.entities.payment import Payment
 from src.application.dtos.admin import AdminPaymentFilterDTO, AdminPaymentRowDTO
-from src.domain.enums import PaymentStatus, PlanType
+from src.domain.enums import AdminPaymentSort, PaymentStatus, PlanType
 from src.domain.exceptions import PaymentNotFoundException
 from src.infrastructure.db.models.payment_model import PaymentORM
 from src.infrastructure.db.models.restaurant_model import RestaurantORM
 from src.infrastructure.db.models.user_model import UserORM
+from src.infrastructure.db.query_helpers import directed
 
 
 class SQLAlchemyPaymentRepository:
@@ -88,9 +89,16 @@ class SQLAlchemyPaymentRepository:
             .where(*where)
         )
         total = await self._session.scalar(select(func.count()).select_from(base.subquery()))
+        sort_column = {
+            AdminPaymentSort.CREATED_AT: PaymentORM.created_at,
+            AdminPaymentSort.AMOUNT: PaymentORM.amount,
+            AdminPaymentSort.PAID_AT: PaymentORM.paid_at,
+        }[f.sort]
         rows = (
             await self._session.execute(
-                base.order_by(PaymentORM.created_at.desc(), PaymentORM.id.desc()).offset(offset).limit(limit)
+                base.order_by(directed(sort_column, f.order).nulls_last(), directed(PaymentORM.id, f.order))
+                .offset(offset)
+                .limit(limit)
             )
         ).all()
         return [

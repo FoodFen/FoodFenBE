@@ -247,3 +247,38 @@ class FoodMissStatus(StrEnum):
     OPEN = "open"
     IGNORED = "ignored"
     RESOLVED = "resolved"
+
+
+class SortOrder(StrEnum):
+    ASC = "asc"
+    DESC = "desc"
+
+
+class AdminRestaurantSort(StrEnum):
+    UPDATED_AT = "updatedAt"
+    NAME = "name"
+    PENDING_DISHES = "pendingDishes"
+
+
+class AdminUserSort(StrEnum):
+    CREATED_AT = "createdAt"
+    NAME = "name"
+    STREAK = "streak"
+
+
+class AdminPaymentSort(StrEnum):
+    CREATED_AT = "createdAt"
+    AMOUNT = "amount"
+    PAID_AT = "paidAt"
+
+
+class AdminFoodSort(StrEnum):
+    NAME = "name"
+    KCAL = "kcal"
+    CATEGORY = "category"
+
+
+class FoodMissSort(StrEnum):
+    COUNT = "count"
+    LAST_SEEN = "lastSeen"
+    NAME = "name"

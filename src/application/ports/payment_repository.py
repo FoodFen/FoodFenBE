@@ -30,7 +30,8 @@ class PaymentRepositoryProtocol(Protocol):
     async def list_for_admin(
         self, filters: AdminPaymentFilterDTO, offset: int, limit: int
     ) -> tuple[list[AdminPaymentRowDTO], int]:
-        """Newest first (id breaks ties): the page ``[offset, offset + limit)`` and the total match count."""
+        """Ordered by ``filters.sort`` in ``filters.order`` (id breaks ties, in the same direction; unpaid ``paid_at`` last
+        either way): the page ``[offset, offset + limit)`` and the total match count."""
         ...
 
     async def list_ad_payments(self, user_id: int, offset: int, limit: int) -> list[Payment]:

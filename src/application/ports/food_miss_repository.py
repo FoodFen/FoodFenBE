@@ -8,7 +8,7 @@ from typing import Protocol
 from uuid import UUID
 
 from src.domain.entities.food_miss import FoodMiss
-from src.domain.enums import FoodMissStatus
+from src.domain.enums import FoodMissSort, FoodMissStatus, SortOrder
 
 
 class FoodMissRepositoryProtocol(Protocol):
@@ -17,8 +17,18 @@ class FoodMissRepositoryProtocol(Protocol):
         transaction. A known key gets ``count + 1`` and ``last_seen_at``; its name, language and status are kept."""
         ...
 
-    async def list(self, status: FoodMissStatus, offset: int, limit: int) -> tuple[list[FoodMiss], int]:
-        """One page plus the total of that status, ordered ``count`` desc, ``last_seen_at`` desc, ``id``."""
+    async def list(
+        self,
+        status: FoodMissStatus,
+        offset: int,
+        limit: int,
+        q: str | None = None,
+        sort: FoodMissSort = FoodMissSort.COUNT,
+        order: SortOrder = SortOrder.DESC,
+    ) -> tuple[list[FoodMiss], int]:
+        """One page plus the total of that status (and ``q``: accent- and case-insensitive substring of the name
+        or key). ``count`` sorts ``count`` then ``last_seen_at``, ``lastSeen`` the latter alone, ``name`` the
+        lowercased name; ``id`` always breaks ties."""
         ...
 
     async def get(self, miss_id: UUID) -> FoodMiss | None: ...

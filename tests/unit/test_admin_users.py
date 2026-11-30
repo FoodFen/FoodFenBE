@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
+
 from src.application.account_status import is_premium_today, shown_streak
 from src.application.use_cases.list_admin_users import ListAdminUsersUseCase
 from src.domain.entities.streak import Streak
 from src.domain.entities.subscription import Subscription
 from src.domain.entities.user import User
-from src.domain.enums import PlanType, SubscriptionStatus, SubscriptionTier
+from src.domain.enums import AdminUserSort, PlanType, SortOrder, SubscriptionStatus, SubscriptionTier
 
 TODAY = date(2026, 10, 10)
 
@@ -98,3 +100,22 @@ async def test_paging_total_and_cursor():
     assert ([u.id for u in last.users], last.total, last.next_cursor) == ([1], 4, None)
     exact = await _run(limit=2, offset=2)
     assert exact.next_cursor is None  # nothing after the last row
+
+
+@pytest.mark.parametrize(
+    ("sort", "order", "ids"),
+    [
+        (AdminUserSort.CREATED_AT, SortOrder.DESC, [4, 3, 2, 1]),
+        (AdminUserSort.CREATED_AT, SortOrder.ASC, [1, 2, 3, 4]),  # ties (3, 4) keep id in the same direction
+        (AdminUserSort.NAME, SortOrder.ASC, [2, 3, 4, 1]),  # binh@ (no name: email), Cuong, Dung, Nguyen Van An
+        (AdminUserSort.NAME, SortOrder.DESC, [1, 4, 3, 2]),
+        (AdminUserSort.STREAK, SortOrder.DESC, [2, 4, 3, 1]),  # only user 2 has a streak; the rest tie on id desc
+        (AdminUserSort.STREAK, SortOrder.ASC, [1, 3, 4, 2]),
+    ],
+)
+async def test_sort_and_order(sort, order, ids):
+    assert [u.id for u in (await _run(sort=sort, order=order)).users] == ids
+
+
+async def test_default_sort_is_created_at_desc():
+    assert [u.id for u in (await _run()).users] == [4, 3, 2, 1]
