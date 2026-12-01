@@ -78,7 +78,7 @@ class Settings(BaseSettings):
 
     app_base_url: str = "http://localhost:8000"
 
-    # Reverse proxies in front of the app that each append to X-Forwarded-For (Render: 1).
+    # Reverse proxies in front of the app that each append to X-Forwarded-For (Caddy in docker-compose.prod.yml: 1).
     # The client IP is the Nth entry from the right; anything left of it is client-controlled.
     # 0 = no proxy, use the socket peer.
     trusted_proxy_hops: int = 1

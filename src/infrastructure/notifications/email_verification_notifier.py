@@ -1,8 +1,8 @@
 """``EmailVerificationNotifierProtocol`` implementations.
 
 - ``LoggingEmailVerificationNotifier``: writes the link to the log (dev/test).
-- ``BrevoEmailVerificationNotifier``: sends through Brevo's HTTP API (Render's free tier
-  blocks the usual mail ports).
+- ``BrevoEmailVerificationNotifier``: sends through Brevo's HTTP API (cloud hosts commonly
+  block the usual mail ports).
 
 Both take their content from ``_verification_message`` / ``_password_reset_message`` /
 ``_review_message``. Every email is bilingual (Vietnamese first, then English) and multipart:

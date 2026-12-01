@@ -135,7 +135,7 @@ short). Read the matching section first, and update it in the same change as any
     make migrate        # alembic upgrade head
     make docker-up      # local postgres:16
 
-`.env` is the local dev DB (docker postgres on localhost:5433). Prod's URL lives only on Render.
+`.env` is the local dev DB (docker postgres on localhost:5433). Prod runs on AWS Lightsail (`docker-compose.prod.yml`); its secrets live only in `.env` on that instance.
 Startup (`main.lifespan` → `db/bootstrap.py`) ensures the `ADMIN_EMAIL` admin and, only with
 `SEED_DEMO=true` (default off, keep it off on prod), seeds 3 demo restaurants (idempotent).
 

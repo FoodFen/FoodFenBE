@@ -19,21 +19,17 @@ jobs:
       # tests/conftest.py runs them on in-memory SQLite: no database service needed.
       - run: uv run pytest
 
-  # Render builds the image from the repo's Dockerfile itself, so CI no longer builds or pushes one.
   deploy:
     needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Render deploy
+      - name: Deploy to Lightsail
         env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          HOST: ${{ secrets.LIGHTSAIL_HOST }}
         run: |
-          out=$(curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL")
-          echo "$out"
-          # Must be the service's Deploy Hook (Render > foodfenbe > Settings). A Blueprint sync
-          # hook answers "sync started", goes green, and deploys nothing.
-          if echo "$out" | grep -qi blueprint; then
-            echo "::error::RENDER_DEPLOY_HOOK_URL is a Blueprint sync hook, not the service Deploy Hook"
-            exit 1
-          fi
+          install -m 600 /dev/null key
+          printf '%s\n' "$SSH_KEY" > key
+          ssh -i key -o StrictHostKeyChecking=accept-new ubuntu@"$HOST" \
+            'cd ~/FoodFenBE && git pull --ff-only && docker compose -f docker-compose.prod.yml up -d --build'

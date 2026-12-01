@@ -40,7 +40,7 @@ change touches that feature. Specs in `docs/superpowers/specs/` have the full de
   (`password_reset`, short TTL) and updates the hash. The token carries a `stamp` claim
   (`User.password_stamp`) so it works once, and a successful reset revokes all the user's refresh tokens.
 - **Client IP** (rate limits): the Nth entry from the right of `X-Forwarded-For`, N =
-  `TRUSTED_PROXY_HOPS` (default 1, Render). uvicorn runs with `--no-proxy-headers`; never trust
+  `TRUSTED_PROXY_HOPS` (default 1: Caddy in `docker-compose.prod.yml`). uvicorn runs with `--no-proxy-headers`; never trust
   leftmost entries, they are client-supplied. Set `TRUSTED_PROXY_HOPS=0` with no proxy in front.
   The auth IP limiter (30/min) applies per route to sign-up, sign-in, social, password-reset,
   verify-email, resend-verification, reset-password and `/token` — not to `/me`, `/refresh` or `/sign-out`.
