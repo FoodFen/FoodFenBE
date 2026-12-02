@@ -5,32 +5,21 @@ JSON is validated and parsed for us — no hand-rolled parsing of free text.
 
 With a catalog the model only recognises foods and grams and names a catalog id; the server
 computes the nutrition (see ``application/food_grounding.py``). The catalog block is the very start
-of the prompt and identical across requests and languages, so it is stored once as an explicit
-Gemini context cache (implicit caching never hit on gemini-3.8-flash) and referenced per request;
-the language instruction travels in ``contents`` instead.
+of the system instruction and identical across requests and languages, so Gemini's implicit caching can
+reuse it (Gemini 4 has no explicit caching); the language instruction travels in ``contents`` instead.
 """
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import logging
-import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 from google import genai
-from google.genai import errors, types
+from google.genai import types
 from pydantic import BaseModel
 
 from src.application.dtos.food_analysis import FoodAnalysisDTO, IngredientSuggestionDTO
 from src.domain.entities.catalog_food import CatalogFood
 from src.infrastructure.ai.usage import log_usage
-
-
-_log = logging.getLogger("foodfenbe.ai")
-
-_CACHE_TTL_SECONDS = 3600
-_CACHE_REFRESH_MARGIN_SECONDS = 300
 
 
 class _IngredientSchema(BaseModel):
@@ -64,6 +53,13 @@ a single unit's amount. Do not do this for a dish that is naturally one
 continuous portion (a bowl of soup, a plate of stir-fry) just because it
 could serve more than one person — only for genuinely discrete, countable
 units.
+
+The container is not food: a plate, bowl, takeaway or foam box, bag, cup or
+banana leaf never becomes a row and never changes the result. The same food
+served on a plate or packed in a box must get the same rows, the same
+catalog_id and about the same grams. Judge the portion from the food itself,
+not from the container's size or how full it looks; one takeaway box of a
+dish is about one regular serving.
 
 Also provide meal_name: a short, natural name for the overall meal (e.g.
 "Grilled chicken with rice").
@@ -107,9 +103,14 @@ one-sentence description of one. You are not a chat assistant — respond only
 with the requested JSON, no commentary.
 
 The FOOD CATALOG above lists foods with sourced nutrition. For the meal:
-1. List each distinct food. If one catalog food is the whole dish (e.g. a bowl
-   of phở bò, a plate of cơm tấm sườn), return ONE row for that dish. Only when
-   no catalog food is the whole dish, list its components as separate rows.
+1. List each distinct food. If a catalog food is the whole dish (e.g. a bowl
+   of phở bò, a plate or box of cơm tấm sườn), return ONE row for that dish.
+   When the catalog has several variants of the dish, pick the one whose name
+   covers the most of what you see, and add a separate row for each extra
+   component it does not include (e.g. an extra fried egg). Never break a
+   recognised dish into its components because a topping is extra, partly
+   hidden under other food, or packed in a separate compartment. Only when no
+   catalog food is the dish at all, list its components as separate rows.
 2. catalog_id: the id of the catalog food that truly is the same food as the
    row, or null. Never pick a merely similar food (another dish, cut, cooking
    method or flavour): a wrong match is worse than none.
@@ -146,14 +147,9 @@ class GeminiFoodVisionProvider:
         api_key: str,
         model: str,
         client: genai.Client | None = None,
-        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._model = model
         self._client = client or genai.Client(api_key=api_key)
-        self._clock = clock
-        # (prefix_key, cache name, expires_at on self._clock); old caches just expire server-side.
-        self._cache: tuple[str, str, float] | None = None
-        self._cache_lock = asyncio.Lock()
 
     async def analyze_image(
         self,
@@ -170,51 +166,21 @@ class GeminiFoodVisionProvider:
     ) -> FoodAnalysisDTO:
         return await self._generate([description], language, catalog)
 
-    async def _cache_for(self, prefix: str) -> str | None:
-        """Name of a live cache holding ``prefix``, creating one if needed; None if that fails."""
-        key = hashlib.sha256(prefix.encode()).hexdigest()
-        async with self._cache_lock:
-            cached = self._cache
-            if cached and cached[0] == key and cached[2] - self._clock() > _CACHE_REFRESH_MARGIN_SECONDS:
-                return cached[1]
-            try:
-                cache = await self._client.aio.caches.create(
-                    model=self._model,
-                    config=types.CreateCachedContentConfig(
-                        system_instruction=prefix,
-                        ttl=f"{_CACHE_TTL_SECONDS}s",
-                        display_name="food-analysis-catalog",
-                    ),
-                )
-            except Exception:
-                _log.warning("gemini food-analysis cache creation failed", exc_info=True)
-                return None
-            self._cache = (key, cache.name, self._clock() + _CACHE_TTL_SECONDS)
-            usage = getattr(cache, "usage_metadata", None)
-            _log.info(
-                "gemini food-analysis cache created: name=%s tokens=%s ttl=%ss",
-                cache.name,
-                getattr(usage, "total_token_count", None),
-                _CACHE_TTL_SECONDS,
-            )
-            return cache.name
-
-    def _call(self, contents: list, system_instruction: str | None, cache_name: str | None):
+    def _call(self, contents: list, system_instruction: str):
         return self._client.aio.models.generate_content(
             model=self._model,
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
-                cached_content=cache_name,
                 response_mime_type="application/json",
                 response_schema=_AnalysisSchema,
                 # No tools configured — see gemini_chat_provider.py for why this
                 # is set explicitly rather than left on the SDK's noisy default.
                 automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-                # LOW, not MINIMAL: newer models (gemini-3.8-flash) reject MINIMAL with a 400. Same level as chat.
+                # LOW, not MINIMAL: Gemini 4 Hydrogen rejects MINIMAL with an error. Same level as chat.
                 thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
-                # Headroom for LOW thinking plus a few hundred tokens of JSON; the cap only stops a runaway reply.
-                max_output_tokens=4096,
+                # Headroom so Gemini 4 doesn't truncate the JSON; the cap only stops a runaway reply.
+                max_output_tokens=16384,
             ),
         )
 
@@ -227,23 +193,12 @@ class GeminiFoodVisionProvider:
             "languages within mealName or any ingredient name."
         )
         if not catalog:
-            response = await self._call(contents, f"{_LEGACY_PROMPT}\n\n{language_rule}", None)
+            instruction = f"{_LEGACY_PROMPT}\n\n{language_rule}"
         else:
-            prefix = f"{_catalog_block(catalog)}\n\n{_GROUNDED_PROMPT}"
+            # Catalog first and byte-identical across requests: Gemini's implicit caching reuses it.
+            instruction = f"{_catalog_block(catalog)}\n\n{_GROUNDED_PROMPT}"
             contents = [*contents, language_rule]
-            name = await self._cache_for(prefix)
-            try:
-                response = await self._call(contents, None if name else prefix, name)
-            except errors.ClientError as e:
-                # The cache expired or was deleted server-side: drop it, make a new one and retry
-                # once. Any other error, or a failure on the retry, propagates.
-                if not name or not (e.code in (403, 404) or "cache" in str(e).lower()):
-                    raise
-                async with self._cache_lock:
-                    if self._cache and self._cache[1] == name:
-                        self._cache = None
-                name = await self._cache_for(prefix)
-                response = await self._call(contents, None if name else prefix, name)
+        response = await self._call(contents, instruction)
         log_usage("food-analysis", response.usage_metadata)
         parsed: _AnalysisSchema = response.parsed
         return FoodAnalysisDTO(

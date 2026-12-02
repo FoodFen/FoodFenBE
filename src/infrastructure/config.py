@@ -106,7 +106,7 @@ class Settings(BaseSettings):
     apple_client_ids: str = ""
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3-flash-preview"
+    gemini_model: str = "gemini-4-hydrogen"
     gemini_system_prompt: str = DEFAULT_GEMINI_SYSTEM_PROMPT
     chat_history_limit: int = 10
     # Kill switch (env FOOD_ANALYSIS_GROUNDING): off = the old ungrounded prompt and the new

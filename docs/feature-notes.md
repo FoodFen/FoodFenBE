@@ -274,12 +274,11 @@ Phases 1-3 are done: the table, a read port, AI food analysis grounded in it, an
   one `slug | name | aliases | default serving g` line per active food. It is built from `FoodCatalogCache`
   (process-wide, 10 min TTL, `invalidate()` on any catalog write) and must stay byte-identical between requests.
   The model returns `catalog_id` per row.
-- **Explicit Gemini cache** (implicit caching never hit on gemini-3.8-flash): the catalog block + rules are a
-  `caches.create` cached content (1 h TTL), created lazily per process, recreated 5 min before expiry or when the
-  catalog text changes (old ones just expire). A request that finds the cache gone recreates it and retries once; if
-  creation fails, the request goes uncached with the same prefix as `system_instruction`. The per-request language
-  sentence lives in `contents`, never in the cached prefix. Check hits in the logs: `cache created` once, then
-  `cached=` ≈ the prompt size on each call.
+- **Gemini 4 caching** (`gemini-4-hydrogen`): no explicit caching (`caches.create` is unsupported); implicit caching
+  applies automatically to prompts >= 4,096 tokens (95% off hits), so the catalog block + rules stay first in
+  `system_instruction` and byte-identical. The per-request language sentence lives in `contents`, never in that
+  prefix. Check hits in the logs: `cached=` ≈ the prompt size. MINIMAL thinking is rejected (we use LOW); never send
+  temperature/top_p/top_k.
   `application/food_grounding.py` replaces a known slug's numbers with per-100 g × grams, rounded half-up like
   JS `Math.round` (kcal int, macros 1 decimal; null fiber stays null). An unknown or null slug keeps the
   model's estimate. Rows carry `catalogFoodId`, `catalogName`, `verified`, `sourceRef`, `per100g`
@@ -327,7 +326,7 @@ All under `/admin` (admin-only, camelCase), in `admin_controller.py`; use cases 
 - **Cache**: create / patch / archive / unarchive carry `invalidate_food_catalog_after_write`, a yield dependency
   in the default request scope: its teardown runs after the response, i.e. after `SessionDep`'s function-scope
   commit, and not when the endpoint raised (tested: commit, then invalidate). The next analysis rebuilds the
-  catalog block; the explicit Gemini cache re-keys itself on the new text. One instance on prod: if it scales out,
+  catalog block; implicit caching simply sees the new text. One instance on prod: if it scales out,
   the others pick the change up within the 600 s TTL.
 - **List/search** is in memory over `list_all()` (folded name / English name / aliases / slug, sorted by folded
   name). Move it to SQL if the catalog grows large.
