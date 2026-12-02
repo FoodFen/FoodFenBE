@@ -181,6 +181,8 @@ class GeminiFoodVisionProvider:
                 thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
                 # Headroom so Gemini 4 doesn't truncate the JSON; the cap only stops a runaway reply.
                 max_output_tokens=16384,
+                # Gemini 4 ignores temperature; a fixed seed makes the same photo give the same rows (measured: 4/4 identical vs 4 different).
+                seed=42,
             ),
         )
 

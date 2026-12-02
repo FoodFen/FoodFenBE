@@ -278,7 +278,7 @@ Phases 1-3 are done: the table, a read port, AI food analysis grounded in it, an
   applies automatically to prompts >= 4,096 tokens (95% off hits), so the catalog block + rules stay first in
   `system_instruction` and byte-identical. The per-request language sentence lives in `contents`, never in that
   prefix. Check hits in the logs: `cached=` ≈ the prompt size. MINIMAL thinking is rejected (we use LOW); never send
-  temperature/top_p/top_k.
+  temperature/top_p/top_k. Food analysis sends a fixed `seed=42`: Gemini 4 ignores temperature, and without a seed the same photo gave different rows on each call.
   `application/food_grounding.py` replaces a known slug's numbers with per-100 g × grams, rounded half-up like
   JS `Math.round` (kcal int, macros 1 decimal; null fiber stays null). An unknown or null slug keeps the
   model's estimate. Rows carry `catalogFoodId`, `catalogName`, `verified`, `sourceRef`, `per100g`

@@ -71,6 +71,7 @@ async def test_food_extraction_uses_low_thinking_and_capped_output():
     config = models.kwargs["config"]
     assert config.thinking_config.thinking_level == types.ThinkingLevel.LOW
     assert config.max_output_tokens == 16384
+    assert config.seed == 42
 
 
 async def test_food_extraction_logs_token_usage(caplog):
